@@ -12,3 +12,11 @@
 - If online payments are enabled, set `PAYMENT_WEBHOOK_SECRET` and configure the provider webhook signature.
 - Allow the application host through MongoDB Atlas network access.
 - Run `npm run create-admin` once, then remove `ADMIN_PASSWORD` from the environment.
+- Run `npm run seed:products` to upsert the mock product catalog by name and category without clearing existing records or stock.
+
+## Admin catalog
+
+- `DELETE /api/v1/admin/medicines/:id` archives a product without deleting its stock or transaction history.
+- `PATCH /api/v1/admin/medicines/:id/restore` restores it to the current catalog; `GET /api/v1/admin/medicines?archived=true` lists archived products.
+- Category responses include `productCount`. Deleting a category archives it; archived categories remain linked to existing products and can be restored with `PATCH /api/v1/admin/categories/:id/restore`.
+- Category lists exclude archived categories by default; use `?archived=true` to list archived categories or `?includeArchived=true` to include both.

@@ -181,7 +181,7 @@ export async function posSale(input) {
     const items = [];
     for (const line of input.items) {
       const medicine = await Medicine.findById(line.medicine);
-      if (!medicine || medicine.status !== "active") throw new ApiError(404, "Medicine not found");
+      if (!medicine || medicine.status !== "active" || medicine.archivedAt) throw new ApiError(404, "Medicine not found");
       if (medicine.prescriptionRequired && !input.prescriptionConfirmed) {
         throw new ApiError(409, "Prescription confirmation is required for this medicine");
       }

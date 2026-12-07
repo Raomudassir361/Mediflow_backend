@@ -39,7 +39,7 @@ export async function createPurchaseOrder(input) {
   await getSupplier(input.supplier);
   if (!input.items?.length) throw new ApiError(400, "At least one purchase item is required");
   for (const item of input.items) {
-    if (!await Medicine.exists({ _id: item.medicine })) {
+    if (!await Medicine.exists({ _id: item.medicine, archivedAt: null })) {
       throw new ApiError(404, "Medicine not found");
     }
   }

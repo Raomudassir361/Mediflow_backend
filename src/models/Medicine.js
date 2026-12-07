@@ -17,6 +17,7 @@ const medicineSchema = new mongoose.Schema({
   prescriptionRequired: { type: Boolean, default: false, index: true },
   storageInfo: String,
   status: { type: String, enum: ["active", "inactive"], default: "active", index: true },
+  archivedAt: { type: Date, default: null, index: true },
   featured: { type: Boolean, default: false, index: true }
 }, { timestamps: true });
 

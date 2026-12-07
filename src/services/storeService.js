@@ -34,8 +34,8 @@ function publicMedicine(medicine, available) {
 export async function getHome() {
   const [bannersSettings, categories, featured] = await Promise.all([
     Settings.findOne({ section: "website" }).lean(),
-    Category.find({ status: "active" }).sort({ name: 1 }).lean(),
-    Medicine.find({ status: "active", featured: true }).populate("category", "name").lean()
+    Category.find({ status: "active", archivedAt: null }).sort({ name: 1 }).lean(),
+    Medicine.find({ status: "active", archivedAt: null, featured: true }).populate("category", "name").lean()
   ]);
   const items = await Promise.all(featured.map(async (medicine) =>
     publicMedicine(medicine, await getAvailable(medicine._id))
@@ -48,12 +48,12 @@ export async function getHome() {
 }
 
 export async function listStoreCategories() {
-  return Category.find({ status: "active" }).sort({ name: 1 }).lean();
+  return Category.find({ status: "active", archivedAt: null }).sort({ name: 1 }).lean();
 }
 
 export async function listStoreMedicines(query) {
   const { page, limit, skip } = getPagination(query);
-  const filter = { status: "active" };
+  const filter = { status: "active", archivedAt: null };
   if (query.category) filter.category = query.category;
   if (query.prescription === "true") filter.prescriptionRequired = true;
   if (query.prescription === "false") filter.prescriptionRequired = false;
@@ -73,7 +73,7 @@ export async function listStoreMedicines(query) {
 }
 
 export async function getStoreMedicine(id) {
-  const medicine = await Medicine.findOne({ _id: id, status: "active" }).populate("category", "name").lean();
+  const medicine = await Medicine.findOne({ _id: id, status: "active", archivedAt: null }).populate("category", "name").lean();
   if (!medicine) throw new ApiError(404, "Medicine not found");
   return publicMedicine(medicine, await getAvailable(id));
 }
@@ -166,7 +166,7 @@ export async function checkout(customer, user, input) {
   const items = [];
   let prescriptionRequired = false;
   for (const line of input.items) {
-    const medicine = await Medicine.findOne({ _id: line.medicine, status: "active" }).lean();
+    const medicine = await Medicine.findOne({ _id: line.medicine, status: "active", archivedAt: null }).lean();
     if (!medicine) throw new ApiError(404, "Medicine not found");
     const allocations = await allocateFefo(medicine._id, line.qty);
     const lineTotal = roundMoney(medicine.sellingPrice * line.qty);

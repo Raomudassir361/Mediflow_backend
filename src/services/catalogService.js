@@ -11,10 +11,23 @@ export async function listCategories(query) {
   const filter = {};
   if (query.status) filter.status = query.status;
   if (query.search) filter.name = { $regex: query.search, $options: "i" };
-  const [data, total] = await Promise.all([
+  if (query.archived === "true") filter.archivedAt = { $ne: null };
+  else if (query.includeArchived !== "true") filter.archivedAt = null;
+  const [categories, total] = await Promise.all([
     Category.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
     Category.countDocuments(filter)
   ]);
+  const counts = categories.length
+    ? await Medicine.aggregate([
+      { $match: { category: { $in: categories.map(({ _id }) => _id) } } },
+      { $group: { _id: "$category", count: { $sum: 1 } } }
+    ])
+    : [];
+  const productCounts = new Map(counts.map(({ _id, count }) => [_id.toString(), count]));
+  const data = categories.map((category) => ({
+    ...category,
+    productCount: productCounts.get(category._id.toString()) || 0
+  }));
   return { data, meta: { page, limit, total } };
 }
 
@@ -44,17 +57,33 @@ export async function setCategoryStatus(id, status) {
   return category;
 }
 
-export async function deleteCategory(id) {
-  const used = await Medicine.exists({ category: id });
-  if (used) throw new ApiError(409, "Category is in use by medicines");
-  const category = await Category.findByIdAndDelete(id);
+export async function archiveCategory(id) {
+  const category = await Category.findById(id);
   if (!category) throw new ApiError(404, "Category not found");
+  if (category.archivedAt) throw new ApiError(409, "Category is already archived");
+  category.archivedAt = new Date();
+  await category.save();
   return category;
+}
+
+export async function restoreCategory(id) {
+  const category = await Category.findById(id);
+  if (!category) throw new ApiError(404, "Category not found");
+  if (!category.archivedAt) throw new ApiError(409, "Category is not archived");
+  category.archivedAt = null;
+  await category.save();
+  return category;
+}
+
+async function rejectArchivedCategory(categoryId) {
+  if (await Category.exists({ _id: categoryId, archivedAt: { $ne: null } })) {
+    throw new ApiError(409, "Archived categories cannot be assigned to products");
+  }
 }
 
 export async function listMedicines(query) {
   const { page, limit, skip } = getPagination(query);
-  const filter = {};
+  const filter = { archivedAt: query.archived === "true" ? { $ne: null } : null };
   if (query.status) filter.status = query.status;
   if (query.category) filter.category = query.category;
   if (query.search) filter.$text = { $search: query.search };
@@ -76,6 +105,7 @@ export async function listMedicines(query) {
 
 export async function createMedicine(input) {
   if (input.sellingPrice != null) input.sellingPrice = roundMoney(input.sellingPrice);
+  await rejectArchivedCategory(input.category);
   const duplicate = await Medicine.findOne({
     $or: [
       { sku: input.sku },
@@ -103,6 +133,11 @@ export async function getMedicine(id) {
 
 export async function updateMedicine(id, input) {
   if (input.sellingPrice != null) input.sellingPrice = roundMoney(input.sellingPrice);
+  const existing = await Medicine.findById(id).select("category");
+  if (!existing) throw new ApiError(404, "Medicine not found");
+  if (input.category && input.category.toString() !== existing.category.toString()) {
+    await rejectArchivedCategory(input.category);
+  }
   if (input.sku || input.barcode) {
     const duplicate = await Medicine.findOne({
       _id: { $ne: id },
@@ -121,5 +156,23 @@ export async function updateMedicine(id, input) {
 export async function setMedicineStatus(id, status) {
   const medicine = await Medicine.findByIdAndUpdate(id, { status }, { new: true, runValidators: true });
   if (!medicine) throw new ApiError(404, "Medicine not found");
+  return medicine;
+}
+
+export async function archiveMedicine(id) {
+  const medicine = await Medicine.findById(id);
+  if (!medicine) throw new ApiError(404, "Product not found");
+  if (medicine.archivedAt) throw new ApiError(409, "Product is already archived");
+  medicine.archivedAt = new Date();
+  await medicine.save();
+  return medicine;
+}
+
+export async function restoreMedicine(id) {
+  const medicine = await Medicine.findById(id);
+  if (!medicine) throw new ApiError(404, "Product not found");
+  if (!medicine.archivedAt) throw new ApiError(409, "Product is not archived");
+  medicine.archivedAt = null;
+  await medicine.save();
   return medicine;
 }

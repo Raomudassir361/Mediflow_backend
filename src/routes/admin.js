@@ -25,7 +25,8 @@ adminRouter.use(authenticate, requireRole(ROLES.SUPER_ADMIN));
 adminRouter.get("/categories", validate(schemas.categoryListSchema), controller.listCategories);
 adminRouter.post("/categories", validate(schemas.categoryCreateSchema), controller.createCategory);
 adminRouter.put("/categories/:id", validate(schemas.categoryUpdateSchema), controller.updateCategory);
-adminRouter.delete("/categories/:id", validate(schemas.categoryIdSchema), controller.deleteCategory);
+adminRouter.delete("/categories/:id", validate(schemas.categoryIdSchema), controller.archiveCategory);
+adminRouter.patch("/categories/:id/restore", validate(schemas.categoryIdSchema), controller.restoreCategory);
 adminRouter.patch("/categories/:id/status", validate(schemas.categoryStatusSchema), controller.setCategoryStatus);
 
 adminRouter.get("/medicines", validate(schemas.medicineListSchema), controller.listMedicines);
@@ -33,6 +34,8 @@ adminRouter.post("/medicines", validate(schemas.medicineCreateSchema), controlle
 adminRouter.get("/medicines/:id", validate(schemas.medicineIdSchema), controller.getMedicine);
 adminRouter.put("/medicines/:id", validate(schemas.medicineUpdateSchema), controller.updateMedicine);
 adminRouter.patch("/medicines/:id/status", validate(schemas.medicineStatusSchema), controller.setMedicineStatus);
+adminRouter.delete("/medicines/:id", validate(schemas.medicineIdSchema), controller.archiveMedicine);
+adminRouter.patch("/medicines/:id/restore", validate(schemas.medicineIdSchema), controller.restoreMedicine);
 
 adminRouter.get("/inventory/overview", controller.inventoryOverview);
 adminRouter.get("/inventory/stock", validate(schemas.inventoryListSchema), controller.inventoryStock);

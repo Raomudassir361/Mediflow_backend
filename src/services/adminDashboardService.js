@@ -41,7 +41,7 @@ export async function getDashboardSummary(query) {
       { $group: { _id: null, totalSales: { $sum: "$total" } } }
     ]),
     Order.countDocuments({ createdAt: { $gte: from, $lte: to } }),
-    Medicine.countDocuments({ status: "active" }),
+    Medicine.countDocuments({ status: "active", archivedAt: null }),
     Customer.countDocuments({ status: "active" }),
     Supplier.countDocuments({ status: "active" }),
     Batch.find({}).lean(),

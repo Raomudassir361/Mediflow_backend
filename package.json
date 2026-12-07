@@ -8,6 +8,7 @@
     "start": "node --env-file-if-exists=.env src/server.js",
     "create-admin": "node --env-file-if-exists=.env src/scripts/createAdmin.js",
     "seed": "node --env-file-if-exists=.env src/scripts/seed.js",
+    "seed:products": "node --env-file-if-exists=.env src/scripts/seedProducts.js",
     "test": "node --env-file-if-exists=.env --test --test-concurrency=1 tests/**/*.test.js"
   },
   "dependencies": {

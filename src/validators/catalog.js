@@ -19,7 +19,11 @@ const wrapper = (bodyShape, queryShape = listShape, paramsShape = {}) => z.objec
   query: z.object(queryShape).strict().optional()
 }).strict();
 
-export const categoryListSchema = wrapper({}, listShape, {});
+export const categoryListSchema = wrapper({}, {
+  ...listShape,
+  archived: z.enum(["true", "false"]).optional(),
+  includeArchived: z.enum(["true", "false"]).optional()
+}, {});
 export const categoryCreateSchema = wrapper({
   name: z.string().trim().min(1).max(100),
   image: z.string().url().optional(),
@@ -35,7 +39,8 @@ export const categoryStatusSchema = wrapper({ status: z.enum(["active", "inactiv
 
 export const medicineListSchema = wrapper({}, {
   ...listShape,
-  prescription: z.enum(["true", "false"]).optional()
+  prescription: z.enum(["true", "false"]).optional(),
+  archived: z.enum(["true", "false"]).optional()
 }, {});
 export const medicineCreateSchema = wrapper({
   name: z.string().trim().min(1).max(150),
