@@ -217,3 +217,40 @@ test("critical models expose filter indexes and seed data can be queried", async
   const explain = await Medicine.find({ status: "active" }).sort({ name: 1 }).explain("executionStats");
   assert.ok(explain);
 });
+
+test("CORS preflight and proxied auth requests return expected headers without crashing", async () => {
+  const preflight = await request
+    .options("/api/v1/auth/login")
+    .set("Origin", "http://localhost:5174")
+    .set("Access-Control-Request-Method", "POST")
+    .set("Access-Control-Request-Headers", "content-type");
+  assert.equal(preflight.status, 204);
+  assert.equal(preflight.headers["access-control-allow-origin"], "http://localhost:5174");
+  assert.equal(preflight.headers["access-control-allow-credentials"], "true");
+
+  const blockedPreflight = await request
+    .options("/api/v1/auth/login")
+    .set("Origin", "https://unknown.example")
+    .set("Access-Control-Request-Method", "POST");
+  assert.equal(blockedPreflight.headers["access-control-allow-origin"], undefined);
+
+  const proxiedRefresh = await request
+    .post("/api/v1/auth/refresh")
+    .set("Origin", "http://localhost:5174")
+    .set("X-Forwarded-For", "203.0.113.10");
+  assert.equal(proxiedRefresh.status, 401);
+  assert.equal(proxiedRefresh.headers["access-control-allow-origin"], "http://localhost:5174");
+  assert.equal(proxiedRefresh.headers["access-control-allow-credentials"], "true");
+
+  const proxiedLogin = await request
+    .post("/api/v1/auth/login")
+    .set("Origin", "http://localhost:5174")
+    .set("X-Forwarded-For", "203.0.113.10")
+    .send({ email: "nonexistent@example.com", password: "wrong-password" });
+  assert.equal(proxiedLogin.status, 401);
+  assert.equal(proxiedLogin.headers["access-control-allow-origin"], "http://localhost:5174");
+  assert.equal(proxiedLogin.headers["access-control-allow-credentials"], "true");
+
+  const serverModule = await import("../src/server.js");
+  assert.equal(typeof serverModule.default, "function");
+});

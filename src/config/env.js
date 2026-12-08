@@ -1,10 +1,20 @@
 import { z } from "zod";
 
+const originUrl = z
+  .string()
+  .trim()
+  .url()
+  .refine((value) => {
+    const { protocol } = new URL(value);
+    return protocol === "http:" || protocol === "https:";
+  }, "Origin URL must use http or https")
+  .transform((value) => new URL(value).origin);
+
 const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   PORT: z.coerce.number().int().positive().default(5000),
-  WEBSITE_URL: z.string().url(),
-  DASHBOARD_URL: z.string().url(),
+  WEBSITE_URL: originUrl,
+  DASHBOARD_URL: originUrl,
   MONGODB_URI: z.string().min(1),
   JWT_ACCESS_SECRET: z.string().min(10),
   ACCESS_TOKEN_TTL: z.string().default("15m"),

@@ -5,6 +5,7 @@ import cors from "cors";
 import cookieParser from "cookie-parser";
 import morgan from "morgan";
 import { env } from "./config/env.js";
+import { connectDatabase } from "./config/db.js";
 import { originGuard } from "./middleware/originGuard.js";
 import { errorHandler, notFound } from "./middleware/errorHandler.js";
 import { apiRouter } from "./routes/index.js";
@@ -12,6 +13,7 @@ import { apiRouter } from "./routes/index.js";
 export function createApp() {
   const app = express();
   app.disable("x-powered-by");
+  app.set("trust proxy", 1);
   app.use(helmet());
   app.use((req, res, next) => {
     req.id = crypto.randomUUID();
@@ -39,6 +41,13 @@ export function createApp() {
     skip: (req) => req.originalUrl.startsWith("/api/v1/auth")
   }));
   app.use(originGuard);
+  app.use(async (req, res, next) => {
+    if (req.method === "OPTIONS" || req.path === "/api/v1/health") {
+      return next();
+    }
+    await connectDatabase(env.MONGODB_URI);
+    return next();
+  });
   app.use("/api/v1", apiRouter);
   app.use(notFound);
   app.use(errorHandler);
