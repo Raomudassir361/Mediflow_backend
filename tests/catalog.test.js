@@ -69,8 +69,14 @@ function dashboard(path, method = "get") {
 
 test("category CRUD, archive and restore preserve product references", async () => {
   const created = await dashboard("/api/v1/admin/categories", "post")
-    .send({ name: "Pain Relief", description: "Pain medicines" });
+    .send({
+      name: "Pain Relief",
+      description: "Pain medicines",
+      status: "active",
+      image: "https://example.com/pain-relief.png"
+    });
   assert.equal(created.status, 201);
+  assert.equal(created.body.data.status, "active");
 
   const { Category } = await import("../src/models/Category.js");
   const { Medicine } = await import("../src/models/Medicine.js");
@@ -82,6 +88,12 @@ test("category CRUD, archive and restore preserve product references", async () 
     sellingPrice: 150,
     reorderLevel: 10
   });
+
+  const updatedCategory = await dashboard(`/api/v1/admin/categories/${category._id}`, "put")
+    .send({ status: "inactive", image: "" });
+  assert.equal(updatedCategory.status, 200);
+  assert.equal(updatedCategory.body.data.status, "inactive");
+  assert.equal(updatedCategory.body.data.image, "");
 
   const unusedCategory = await Category.create({ name: "Unused category" });
   const categories = await dashboard("/api/v1/admin/categories?limit=100&includeArchived=true");
@@ -168,6 +180,112 @@ test("medicine CRUD enforces unique SKU and exposes available stock", async () =
     sellingPrice: 100
   });
   assert.equal(duplicate.status, 409);
+  assert.equal(duplicate.body.errors.sku, "This SKU is already in use");
+
+  const blankBarcodeOne = await dashboard("/api/v1/admin/medicines", "post").send({
+    name: "Blank Barcode One",
+    sku: "BLANK-BARCODE-1",
+    barcode: "",
+    category: category._id.toString(),
+    sellingPrice: 100
+  });
+  assert.equal(blankBarcodeOne.status, 201);
+
+  const blankBarcodeTwo = await dashboard("/api/v1/admin/medicines", "post").send({
+    name: "Blank Barcode Two",
+    sku: "BLANK-BARCODE-2",
+    barcode: "",
+    category: category._id.toString(),
+    sellingPrice: 100
+  });
+  assert.equal(blankBarcodeTwo.status, 201);
+});
+
+test("product page medicine fields persist through create, update, and detail reads", async () => {
+  const { Category } = await import("../src/models/Category.js");
+  const category = await Category.create({ name: "Medicines" });
+  const product = {
+    name: "Panadol Extra 500mg Tablets",
+    brand: "Haleon",
+    sku: "PAN-EXTRA-500-DETAIL",
+    barcode: "PAN-EXTRA-500-DETAIL-BARCODE",
+    category: category._id.toString(),
+    manufacturer: "Haleon",
+    genericName: "Paracetamol 500mg + Caffeine 65mg",
+    activeIngredients: "Paracetamol 500mg, Caffeine 65mg per tablet.",
+    strength: "500mg",
+    dosageForm: "Tablet",
+    packSize: "10 tablets",
+    sellingPrice: 450,
+    originalPrice: 520,
+    reorderLevel: 10,
+    description: "Analgesic and antipyretic tablets.",
+    image: "https://example.com/panadol-extra.png",
+    featured: true,
+    onOffer: true,
+    prescriptionRequired: false,
+    storageInfo: "Store below 25°C in a dry place.",
+    status: "active"
+  };
+
+  const invalidCreate = await dashboard("/api/v1/admin/medicines", "post")
+    .send({ ...product, sku: "PAN-EXTRA-INVALID", originalPrice: 449 });
+  assert.equal(invalidCreate.status, 400);
+  assert.equal(invalidCreate.body.errors.originalPrice, "Compare price must be greater than or equal to selling price");
+
+  const created = await dashboard("/api/v1/admin/medicines", "post").send(product);
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  const medicineId = created.body.data._id;
+
+  const updated = await dashboard(`/api/v1/admin/medicines/${medicineId}`, "put").send(product);
+  assert.equal(updated.status, 200);
+
+  const invalidUpdate = await dashboard(`/api/v1/admin/medicines/${medicineId}`, "put")
+    .send({ originalPrice: 449 });
+  assert.equal(invalidUpdate.status, 400);
+  assert.equal(invalidUpdate.body.errors.originalPrice, "Compare price must be greater than or equal to selling price");
+
+  const reopened = await dashboard(`/api/v1/admin/medicines/${medicineId}`);
+  assert.equal(reopened.status, 200);
+  for (const field of [
+    "name",
+    "brand",
+    "sku",
+    "barcode",
+    "manufacturer",
+    "genericName",
+    "activeIngredients",
+    "strength",
+    "dosageForm",
+    "packSize",
+    "sellingPrice",
+    "originalPrice",
+    "reorderLevel",
+    "description",
+    "image",
+    "featured",
+    "onOffer",
+    "prescriptionRequired",
+    "storageInfo",
+    "status"
+  ]) {
+    assert.equal(reopened.body.data[field], product[field], `${field} should persist`);
+  }
+  assert.equal(reopened.body.data.category.name, "Medicines");
+
+  const publicProduct = await request
+    .get(`/api/v1/store/medicines/${medicineId}`)
+    .set("Origin", "http://localhost:5173");
+  assert.equal(publicProduct.status, 200);
+  assert.equal(publicProduct.body.data.onOffer, true);
+
+  const removedFromOffers = await dashboard(`/api/v1/admin/medicines/${medicineId}`, "put")
+    .send({ onOffer: false });
+  assert.equal(removedFromOffers.status, 200);
+  const updatedPublicProduct = await request
+    .get(`/api/v1/store/medicines/${medicineId}`)
+    .set("Origin", "http://localhost:5173");
+  assert.equal(updatedPublicProduct.body.data.onOffer, false);
 });
 
 test("product list filters by category", async () => {
@@ -193,6 +311,32 @@ test("product list filters by category", async () => {
   assert.equal(response.body.meta.total, 1);
   assert.equal(response.body.data[0].name, "Hand lotion");
   assert.equal(response.body.data[0].category.name, "Personal Care");
+});
+
+test("medicine search finds partial name, generic name, and brand matches", async () => {
+  const { Category } = await import("../src/models/Category.js");
+  const { Medicine } = await import("../src/models/Medicine.js");
+  const category = await Category.create({ name: "Medicines" });
+  await Medicine.create({
+    name: "Amoxil 500mg",
+    genericName: "Amoxicillin",
+    brand: "Glaxo",
+    sku: "AMOXIL-500",
+    category: category._id,
+    sellingPrice: 100
+  });
+
+  const nameMatch = await dashboard("/api/v1/admin/medicines?search=amo&status=active");
+  assert.equal(nameMatch.status, 200);
+  assert.deepEqual(nameMatch.body.data.map(({ name }) => name), ["Amoxil 500mg"]);
+
+  const genericMatch = await dashboard("/api/v1/admin/medicines?search=oxic");
+  assert.equal(genericMatch.body.data[0].name, "Amoxil 500mg");
+  const brandMatch = await dashboard("/api/v1/admin/medicines?search=laxo");
+  assert.equal(brandMatch.body.data[0].name, "Amoxil 500mg");
+
+  const literalSearch = await dashboard("/api/v1/admin/medicines?search=.*");
+  assert.equal(literalSearch.body.meta.total, 0);
 });
 
 test("archiving removes products from active catalogs without deleting their stock or history", async () => {
@@ -348,6 +492,10 @@ test("mock product seed maps categories and preserves existing stock on reruns",
     assert.ok(seeded);
     assert.equal(seeded.category.name, product.category);
   }
+  const firstSeeded = seededProducts.find(({ name }) => name === seedProduct.name);
+  assert.equal(firstSeeded.genericName, seedProduct.genericName);
+  assert.equal(firstSeeded.activeIngredients, seedProduct.activeIngredients);
+  assert.equal(firstSeeded.packSize, seedProduct.packSize);
   const generated = seededProducts.find(({ name }) => name === MOCK_PRODUCTS[1].name);
   assert.equal(generated.sku, MOCK_PRODUCTS[1].id.toUpperCase());
   const generatedBatch = await Batch.findOne({ medicine: generated._id });

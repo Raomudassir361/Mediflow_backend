@@ -164,8 +164,19 @@ test("activity logs are readable and CSV export is available", async () => {
 });
 
 test("settings sections are created and updated", async () => {
+  const { Settings } = await import("../src/models/Settings.js");
   const getDefault = await dashboard("/api/v1/admin/settings/payment");
   assert.equal(getDefault.status, 200);
+
+  await Settings.collection.insertOne({
+    section: "delivery",
+    createdAt: new Date(),
+    updatedAt: new Date()
+  });
+  const repaired = await dashboard("/api/v1/admin/settings/delivery");
+  assert.equal(repaired.status, 200);
+  assert.deepEqual(repaired.body.data.values, {});
+  assert.deepEqual((await Settings.findOne({ section: "delivery" }).lean()).values, {});
 
   const updated = await dashboard("/api/v1/admin/settings/payment", "put").send({
     values: {

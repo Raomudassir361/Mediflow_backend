@@ -27,13 +27,15 @@ export const categoryListSchema = wrapper({}, {
 export const categoryCreateSchema = wrapper({
   name: z.string().trim().min(1).max(100),
   image: z.string().url().optional(),
-  description: z.string().trim().max(1000).optional()
+  description: z.string().trim().max(1000).optional(),
+  status: z.enum(["active", "inactive"]).optional()
 });
 export const categoryIdSchema = wrapper({}, {}, { id: objectId });
 export const categoryUpdateSchema = wrapper({
   name: z.string().trim().min(1).max(100).optional(),
-  image: z.string().url().optional(),
-  description: z.string().trim().max(1000).optional()
+  image: z.union([z.string().url(), z.literal("")]).optional(),
+  description: z.string().trim().max(1000).optional(),
+  status: z.enum(["active", "inactive"]).optional()
 }, {}, { id: objectId });
 export const categoryStatusSchema = wrapper({ status: z.enum(["active", "inactive"]) }, {}, { id: objectId });
 
@@ -45,6 +47,7 @@ export const medicineListSchema = wrapper({}, {
 export const medicineCreateSchema = wrapper({
   name: z.string().trim().min(1).max(150),
   genericName: z.string().trim().max(150).optional(),
+  activeIngredients: z.string().trim().max(2000).optional(),
   brand: z.string().trim().max(150).optional(),
   sku: z.string().trim().min(1).max(100),
   barcode: z.string().trim().max(100).optional(),
@@ -54,17 +57,27 @@ export const medicineCreateSchema = wrapper({
   image: z.string().url().optional(),
   dosageForm: z.string().trim().max(100).optional(),
   strength: z.string().trim().max(100).optional(),
+  packSize: z.string().trim().max(200).optional(),
   sellingPrice: z.number().finite().min(0),
+  originalPrice: z.number().finite().min(0).nullable().optional(),
   reorderLevel: z.number().finite().min(0).default(0),
   prescriptionRequired: z.boolean().default(false),
   storageInfo: z.string().trim().max(500).optional(),
   status: z.enum(["active", "inactive"]).optional(),
-  featured: z.boolean().optional()
-});
+  featured: z.boolean().optional(),
+  onOffer: z.boolean().optional()
+}).refine(
+  ({ body }) => body?.originalPrice == null || body.originalPrice >= body.sellingPrice,
+  {
+    path: ["body", "originalPrice"],
+    message: "Compare price must be greater than or equal to selling price"
+  }
+);
 export const medicineIdSchema = wrapper({}, {}, { id: objectId });
 export const medicineUpdateSchema = wrapper({
   name: z.string().trim().min(1).max(150).optional(),
   genericName: z.string().trim().max(150).optional(),
+  activeIngredients: z.string().trim().max(2000).optional(),
   brand: z.string().trim().max(150).optional(),
   sku: z.string().trim().min(1).max(100).optional(),
   barcode: z.string().trim().max(100).optional(),
@@ -74,13 +87,22 @@ export const medicineUpdateSchema = wrapper({
   image: z.string().url().optional(),
   dosageForm: z.string().trim().max(100).optional(),
   strength: z.string().trim().max(100).optional(),
+  packSize: z.string().trim().max(200).optional(),
   sellingPrice: z.number().finite().min(0).optional(),
+  originalPrice: z.number().finite().min(0).nullable().optional(),
   reorderLevel: z.number().finite().min(0).optional(),
   prescriptionRequired: z.boolean().optional(),
   storageInfo: z.string().trim().max(500).optional(),
   status: z.enum(["active", "inactive"]).optional(),
-  featured: z.boolean().optional()
-}, {}, { id: objectId });
+  featured: z.boolean().optional(),
+  onOffer: z.boolean().optional()
+}, {}, { id: objectId }).refine(
+  ({ body }) => body?.originalPrice == null || body.sellingPrice == null || body.originalPrice >= body.sellingPrice,
+  {
+    path: ["body", "originalPrice"],
+    message: "Compare price must be greater than or equal to selling price"
+  }
+);
 export const medicineStatusSchema = wrapper({ status: z.enum(["active", "inactive"]) }, {}, { id: objectId });
 
 export const inventoryListSchema = wrapper({}, listShape, {});

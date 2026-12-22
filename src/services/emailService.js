@@ -16,13 +16,17 @@ export async function sendEmail(to, subject, html) {
   try {
     await mailer.sendMail({ from: env.EMAIL_FROM, to, subject, html });
   } catch (error) {
+    console.error("SMTP ERROR:", error);
     logger.error("SMTP delivery failed", {
       to,
       subject,
       code: error?.code,
-      responseCode: error?.responseCode
+      responseCode: error?.responseCode,
+      response: error?.response,
+      command: error?.command,
+      message: error?.message
     });
-    throw new ApiError(502, "Email delivery failed");
+    throw new ApiError(502, "Email delivery failed; verify SMTP settings and credentials");
   }
 }
 

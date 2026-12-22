@@ -10,7 +10,12 @@ const name = z.string().trim().min(1).max(100);
 const email = z.string().trim().email().max(254);
 const password = z.string().min(8).max(128);
 
-export const registerSchema = body({ name, email, password, phone: z.string().trim().max(30).optional() });
+export const registerSchema = body({
+  name,
+  email,
+  password,
+  phone: z.string().trim().regex(/^03\d{9}$/i, "Phone must be exactly 11 digits and start with 03").optional()
+});
 export const loginSchema = body({ email, password });
 export const refreshSchema = emptyRequest();
 export const logoutSchema = emptyRequest();

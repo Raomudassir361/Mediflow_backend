@@ -43,8 +43,13 @@ export async function createPurchaseOrder(input) {
       throw new ApiError(404, "Medicine not found");
     }
   }
+  const medicines = await Medicine.find({ _id: { $in: input.items.map((item) => item.medicine) } })
+    .select("name")
+    .lean();
+  const medicineNames = new Map(medicines.map((medicine) => [medicine._id.toString(), medicine.name]));
   const items = input.items.map((item) => ({
     medicine: item.medicine,
+    medicineName: medicineNames.get(item.medicine.toString()),
     qty: item.qty,
     cost: roundMoney(item.cost),
     receivedQty: 0,
@@ -66,7 +71,10 @@ export async function createPurchaseOrder(input) {
 }
 
 export async function getPurchaseOrder(id) {
-  const order = await PurchaseOrder.findById(id).populate("supplier", "name companyName email").lean();
+  const order = await PurchaseOrder.findById(id)
+    .populate("supplier", "name companyName email")
+    .populate("items.medicine", "name sku")
+    .lean();
   if (!order) throw new ApiError(404, "Purchase order not found");
   return order;
 }
@@ -76,8 +84,13 @@ export async function updatePurchaseOrder(id, input) {
   if (!order) throw new ApiError(404, "Purchase order not found");
   if (order.status !== "draft") throw new ApiError(409, "Only draft purchase orders can be updated");
   if (input.items) {
+    const medicines = await Medicine.find({ _id: { $in: input.items.map((item) => item.medicine) } })
+      .select("name")
+      .lean();
+    const medicineNames = new Map(medicines.map((medicine) => [medicine._id.toString(), medicine.name]));
     order.items = input.items.map((item) => ({
       medicine: item.medicine,
+      medicineName: medicineNames.get(item.medicine.toString()),
       qty: item.qty,
       cost: roundMoney(item.cost),
       receivedQty: 0,

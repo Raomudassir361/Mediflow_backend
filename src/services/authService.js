@@ -27,7 +27,7 @@ function passwordErrors(password) {
   return errors;
 }
 
-export async function register(body) {
+export async function register(body, verificationSender = sendVerificationEmail) {
   const existing = await User.findOne({ email: body.email.toLowerCase() }).lean();
   if (existing) throw new ApiError(409, "A record with this value already exists");
 
@@ -44,34 +44,53 @@ export async function register(body) {
     status: USER_STATUS.ACTIVE,
     emailVerified: false
   });
-  const customer = await Customer.create({
-    name: body.name,
-    phone: body.phone || "",
-    status: "active",
-    user: user._id
-  });
-  user.profileModel = "Customer";
-  user.profileId = customer._id;
-  await user.save();
+  let customer;
+  try {
+    customer = await Customer.create({
+      name: body.name,
+      phone: body.phone || "",
+      status: "active",
+      user: user._id
+    });
+    user.profileModel = "Customer";
+    user.profileId = customer._id;
+    await user.save();
 
-  await issueOneTimeToken(user, "verify_email", 24 * 60 * 60 * 1000, sendVerificationEmail);
+    await issueOneTimeToken(user, "verify_email", 24 * 60 * 60 * 1000, verificationSender);
+  } catch (error) {
+    if (customer) await Customer.deleteOne({ _id: customer._id });
+    await User.deleteOne({ _id: user._id });
+    throw error;
+  }
   return { id: user._id.toString(), email: user.email, role: user.role };
 }
 
 export async function issueOneTimeToken(user, type, ttl, sender) {
   const token = randomToken(32);
-  await OneTimeToken.create({
+  const record = await OneTimeToken.create({
     user: user._id,
     type,
     tokenHash: sha256(token),
     expiresAt: new Date(Date.now() + ttl)
   });
-  await sender(user.email, token);
+  try {
+    await sender(user.email, token);
+  } catch (error) {
+    await OneTimeToken.deleteOne({ _id: record._id });
+    throw error;
+  }
   return token;
 }
 
 export async function login(body, client, request) {
   const user = await User.findOne({ email: body.email.toLowerCase() });
+  console.log(JSON.stringify({
+    diagnostic: "login",
+    email: body.email.toLowerCase(),
+    userFound: Boolean(user),
+    role: user?.role,
+    status: user?.status,
+  }));
   if (!user) await argon2.verify(DUMMY_HASH, body.password).catch(() => {});
   const genericError = () => new ApiError(401, "Invalid email or password");
   if (!user) throw genericError();

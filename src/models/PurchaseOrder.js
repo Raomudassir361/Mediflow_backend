@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 
 const lineSchema = new mongoose.Schema({
   medicine: { type: mongoose.Schema.Types.ObjectId, ref: "Medicine", required: true },
+  medicineName: { type: String, trim: true },
   qty: { type: Number, required: true, min: 1 },
   cost: { type: Number, required: true, min: 0 },
   receivedQty: { type: Number, default: 0, min: 0 },

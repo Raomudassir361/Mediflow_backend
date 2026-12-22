@@ -69,6 +69,26 @@ test("register creates customer and verify email", async () => {
   assert.equal(invalid.status, 400);
 });
 
+test("registration removes its new account when verification email delivery fails", async () => {
+  const { register } = await import("../src/services/authService.js");
+  const { Customer } = await import("../src/models/Customer.js");
+  const { OneTimeToken } = await import("../src/models/OneTimeToken.js");
+  const { User } = await import("../src/models/User.js");
+  const email = "email-failure@example.com";
+
+  await assert.rejects(
+    register(
+      { name: "Email Failure", email, password: "Secure123" },
+      async () => { throw new Error("SMTP authentication failed"); }
+    ),
+    /SMTP authentication failed/
+  );
+
+  assert.equal(await User.countDocuments({ email }), 0);
+  assert.equal(await Customer.countDocuments(), 0);
+  assert.equal(await OneTimeToken.countDocuments({ type: "verify_email" }), 0);
+});
+
 test("customer login, refresh rotation and reuse detection", async () => {
   await request
     .post("/api/v1/auth/register")

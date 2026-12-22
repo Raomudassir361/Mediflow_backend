@@ -20,3 +20,4 @@
 - `PATCH /api/v1/admin/medicines/:id/restore` restores it to the current catalog; `GET /api/v1/admin/medicines?archived=true` lists archived products.
 - Category responses include `productCount`. Deleting a category archives it; archived categories remain linked to existing products and can be restored with `PATCH /api/v1/admin/categories/:id/restore`.
 - Category lists exclude archived categories by default; use `?archived=true` to list archived categories or `?includeArchived=true` to include both.
+# Mediflow_backend

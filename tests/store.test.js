@@ -81,11 +81,22 @@ test("public catalog never exposes batch or cost data", async () => {
   const { Batch } = await import("../src/models/Batch.js");
   const category = await Category.create({ name: "Pain Relief", status: "active" });
   const medicine = await Medicine.create({
-    name: "Panadol",
+    name: "Panadol Extra",
+    genericName: "Paracetamol 500mg + Caffeine 65mg",
+    activeIngredients: "Paracetamol 500mg, Caffeine 65mg per tablet.",
+    brand: "Haleon",
     sku: "PAN-STORE",
+    barcode: "PAN-STORE-BARCODE",
     category: category._id,
-    sellingPrice: 150,
+    manufacturer: "Haleon",
+    strength: "500mg",
+    dosageForm: "Tablet",
+    packSize: "24 Film-Coated Tablets",
+    sellingPrice: 450,
+    originalPrice: 520,
     reorderLevel: 10,
+    description: "Analgesic and antipyretic tablets.",
+    storageInfo: "Store below 25°C in a dry place.",
     status: "active",
     featured: true
   });
@@ -110,6 +121,23 @@ test("public catalog never exposes batch or cost data", async () => {
   assert.equal(detail.status, 200);
   assert.equal(detail.body.data.stockLabel, "in_stock");
   assert.equal(detail.body.data.remainingQty, undefined);
+  assert.equal(detail.body.data.genericName, "Paracetamol 500mg + Caffeine 65mg");
+  assert.equal(detail.body.data.activeIngredients, "Paracetamol 500mg, Caffeine 65mg per tablet.");
+  assert.equal(detail.body.data.strength, "500mg");
+  assert.equal(detail.body.data.dosageForm, "Tablet");
+  assert.equal(detail.body.data.packSize, "24 Film-Coated Tablets");
+  assert.equal(detail.body.data.sellingPrice, 450);
+  assert.equal(detail.body.data.originalPrice, 520);
+  assert.equal(detail.body.data.storageInfo, "Store below 25°C in a dry place.");
+
+  const list = await website("/api/v1/store/medicines");
+  assert.equal(list.status, 200);
+  const listedMedicine = list.body.data.find(({ id }) => id === medicine._id.toString());
+  assert.equal(listedMedicine.genericName, detail.body.data.genericName);
+  assert.equal(listedMedicine.strength, detail.body.data.strength);
+  assert.equal(listedMedicine.dosageForm, detail.body.data.dosageForm);
+  assert.equal(listedMedicine.sellingPrice, detail.body.data.sellingPrice);
+  assert.equal(listedMedicine.originalPrice, detail.body.data.originalPrice);
 });
 
 test("customer profile and addresses are isolated to signed-in customer", async () => {

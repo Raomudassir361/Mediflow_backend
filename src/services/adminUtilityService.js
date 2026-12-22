@@ -69,7 +69,22 @@ export async function getSettings(section) {
   let settings = await Settings.findOne({ section }).lean();
   if (!settings) {
     settings = await Settings.create({ section, values: {} });
+    return settings;
   }
+
+  if (settings.values == null) {
+    const repairedSettings = await Settings.findOneAndUpdate(
+      { _id: settings._id, values: null },
+      { $set: { values: {} } },
+      { new: true }
+    ).lean();
+    settings = repairedSettings || await Settings.findById(settings._id).lean();
+  }
+
+  if (!settings || !settings.values || typeof settings.values !== "object" || Array.isArray(settings.values)) {
+    throw new ApiError(500, "Stored settings values are invalid");
+  }
+
   return settings;
 }
 

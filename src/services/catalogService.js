@@ -86,7 +86,12 @@ export async function listMedicines(query) {
   const filter = { archivedAt: query.archived === "true" ? { $ne: null } : null };
   if (query.status) filter.status = query.status;
   if (query.category) filter.category = query.category;
-  if (query.search) filter.$text = { $search: query.search };
+  if (query.search?.trim()) {
+    const search = query.search.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    filter.$or = ["name", "genericName", "brand"].map((field) => ({
+      [field]: { $regex: search, $options: "i" }
+    }));
+  }
   const sort = query.sort === "sellingPrice:asc" ? { sellingPrice: 1 }
     : query.sort === "sellingPrice:desc" ? { sellingPrice: -1 }
     : query.sort === "name:desc" ? { name: -1 }
@@ -104,7 +109,19 @@ export async function listMedicines(query) {
 }
 
 export async function createMedicine(input) {
+  if (typeof input.barcode === "string" && input.barcode.trim() === "") {
+    delete input.barcode;
+  } else if (typeof input.barcode === "string") {
+    input.barcode = input.barcode.trim();
+  }
+  if (typeof input.sku === "string") input.sku = input.sku.trim();
   if (input.sellingPrice != null) input.sellingPrice = roundMoney(input.sellingPrice);
+  if (input.originalPrice != null) input.originalPrice = roundMoney(input.originalPrice);
+  if (input.originalPrice != null && input.originalPrice < input.sellingPrice) {
+    throw new ApiError(400, "Validation failed", {
+      originalPrice: "Compare price must be greater than or equal to selling price"
+    });
+  }
   await rejectArchivedCategory(input.category);
   const duplicate = await Medicine.findOne({
     $or: [
@@ -112,7 +129,12 @@ export async function createMedicine(input) {
       ...(input.barcode ? [{ barcode: input.barcode }] : [])
     ]
   }).lean();
-  if (duplicate) throw new ApiError(409, "A record with this value already exists");
+  if (duplicate) {
+    const field = duplicate.sku === input.sku ? "sku" : "barcode";
+    throw new ApiError(409, "A record with this value already exists", {
+      [field]: `This ${field.toUpperCase()} is already in use`
+    });
+  }
   const medicine = await Medicine.create(input);
   await logActivity({
     action: "medicine_created",
@@ -132,9 +154,19 @@ export async function getMedicine(id) {
 }
 
 export async function updateMedicine(id, input) {
+  if (typeof input.barcode === "string") input.barcode = input.barcode.trim();
+  if (typeof input.sku === "string") input.sku = input.sku.trim();
   if (input.sellingPrice != null) input.sellingPrice = roundMoney(input.sellingPrice);
-  const existing = await Medicine.findById(id).select("category");
+  if (input.originalPrice != null) input.originalPrice = roundMoney(input.originalPrice);
+  const existing = await Medicine.findById(id).select("category sellingPrice originalPrice");
   if (!existing) throw new ApiError(404, "Medicine not found");
+  const sellingPrice = input.sellingPrice ?? existing.sellingPrice;
+  const originalPrice = input.originalPrice === null ? null : input.originalPrice ?? existing.originalPrice;
+  if (originalPrice != null && originalPrice < sellingPrice) {
+    throw new ApiError(400, "Validation failed", {
+      originalPrice: "Compare price must be greater than or equal to selling price"
+    });
+  }
   if (input.category && input.category.toString() !== existing.category.toString()) {
     await rejectArchivedCategory(input.category);
   }
@@ -146,9 +178,21 @@ export async function updateMedicine(id, input) {
         ...(input.barcode ? [{ barcode: input.barcode }] : [])
       ]
     }).lean();
-    if (duplicate) throw new ApiError(409, "A record with this value already exists");
+    if (duplicate) {
+      const field = input.sku && duplicate.sku === input.sku ? "sku" : "barcode";
+      throw new ApiError(409, "A record with this value already exists", {
+        [field]: `This ${field.toUpperCase()} is already in use`
+      });
+    }
   }
-  const medicine = await Medicine.findByIdAndUpdate(id, input, { new: true, runValidators: true });
+  const update = { ...input };
+  const operations = {};
+  if (update.barcode === "") {
+    delete update.barcode;
+    operations.$unset = { barcode: 1 };
+  }
+  if (Object.keys(update).length) operations.$set = update;
+  const medicine = await Medicine.findByIdAndUpdate(id, operations, { new: true, runValidators: true });
   if (!medicine) throw new ApiError(404, "Medicine not found");
   return medicine;
 }

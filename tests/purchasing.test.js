@@ -125,6 +125,13 @@ test("purchase order lifecycle and received-minus-damaged stock", async () => {
   assert.equal(created.status, 201);
   assert.equal(created.body.data.status, "draft");
   assert.equal(created.body.data.totalAmount, 9000);
+  assert.equal(created.body.data.items[0].medicineName, "Panadol");
+
+  const details = await dashboard(`/api/v1/admin/purchase-orders/${created.body.data._id}`);
+  assert.equal(details.status, 200);
+  assert.equal(details.body.data.supplier.name, "Medi Supply");
+  assert.equal(details.body.data.items[0].medicine.name, "Panadol");
+  assert.equal(details.body.data.items[0].medicine.sku, "PAN-500");
 
   const sent = await dashboard(`/api/v1/admin/purchase-orders/${created.body.data._id}/send`, "post").send({});
   assert.equal(sent.status, 200);

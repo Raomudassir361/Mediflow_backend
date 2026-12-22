@@ -100,11 +100,11 @@ export async function resendSupplierInvitation(id) {
   if (!supplier.user) throw new ApiError(409, "Supplier has no invitation account");
   const user = await User.findById(supplier.user);
   if (!user) throw new ApiError(409, "Supplier invitation account no longer exists");
+  const token = await issueOneTimeToken(user, "invite", 48 * 60 * 60 * 1000, sendInvitationEmail);
   await OneTimeToken.updateMany(
-    { user: user._id, type: "invite", usedAt: null },
+    { user: user._id, type: "invite", usedAt: null, tokenHash: { $ne: sha256(token) } },
     { $set: { usedAt: new Date() } }
   );
-  await issueOneTimeToken(user, "invite", 48 * 60 * 60 * 1000, sendInvitationEmail);
   return supplier;
 }
 

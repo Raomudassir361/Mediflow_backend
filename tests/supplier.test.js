@@ -115,6 +115,29 @@ test("supplier list endpoints accept empty sort and search query values", async 
   assert.equal(notifications.status, 200);
 });
 
+test("failed invitation email preserves an existing token and removes the unusable token", async () => {
+  const { OneTimeToken } = await import("../src/models/OneTimeToken.js");
+  const { issueOneTimeToken } = await import("../src/services/authService.js");
+  const supplier = await createSupplier("failed-invite@example.com", "Failed Invite");
+  await OneTimeToken.create({
+    user: supplier.user._id,
+    type: "invite",
+    tokenHash: "existing-invite-token-hash",
+    expiresAt: new Date(Date.now() + 60_000)
+  });
+
+  await assert.rejects(
+    issueOneTimeToken(supplier.user, "invite", 60_000, async () => {
+      throw new Error("SMTP authentication failed");
+    }),
+    /SMTP authentication failed/
+  );
+  const remaining = await OneTimeToken.find({ user: supplier.user._id, type: "invite" }).lean();
+  assert.equal(remaining.length, 1);
+  assert.equal(remaining[0].tokenHash, "existing-invite-token-hash");
+  assert.equal(remaining[0].usedAt, null);
+});
+
 test("supplier can accept reject and dispatch only own sent or accepted orders", async () => {
   const { User } = await import("../src/models/User.js");
   const { Notification } = await import("../src/models/Notification.js");
