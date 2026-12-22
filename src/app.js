@@ -40,6 +40,12 @@ export function createApp() {
   app.use(morgan(env.NODE_ENV === "production" ? "combined" : "dev", {
     skip: (req) => req.originalUrl.startsWith("/api/v1/auth")
   }));
+  app.use((req, res, next) => {
+    if (req.path === "/api/v1" || req.path.startsWith("/api/v1/")) {
+      return next();
+    }
+    return notFound(req, res);
+  });
   app.use(originGuard);
   app.use(async (req, res, next) => {
     if (req.method === "OPTIONS" || req.path === "/api/v1/health") {
@@ -53,3 +59,5 @@ export function createApp() {
   app.use(errorHandler);
   return app;
 }
+
+export default createApp();

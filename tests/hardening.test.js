@@ -91,6 +91,14 @@ test("origin matrix rejects wrong client for namespace and accepts health", asyn
   assert.equal(wrongAdmin.status, 403);
 });
 
+test("non-API paths return not found without requiring an origin", async () => {
+  for (const path of ["/", "/favicon.ico", "/favicon.png"]) {
+    const response = await request.get(path);
+    assert.equal(response.status, 404);
+    assert.equal(response.body.message, "Route not found");
+  }
+});
+
 test("avatar upload rejects an unexpected multipart field as a client error", async () => {
   const response = await request
     .post("/api/v1/auth/me/avatar")
